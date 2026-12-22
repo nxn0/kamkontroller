@@ -33,8 +33,12 @@ Recorder::~Recorder()
 bool Recorder::start(const RecordingConfig &config, std::string *error)
 {
     m_config = config;
-    m_config.width &= ~1;
-    m_config.height &= ~1;
+    // H.264 uses 4:2:0 chroma subsampling, which needs even dimensions. MJPEG supports
+    // any positive size, so it records the delivered frame dimensions unchanged.
+    if (config.codec == Codec::H264) {
+        m_config.width &= ~1;
+        m_config.height &= ~1;
+    }
     m_encoder = createEncoder(config.codec);
     if (!m_encoder) {
         if (error)

@@ -146,6 +146,7 @@ MainWindow::MainWindow(QWidget *parent)
 {
     m_engine = new CaptureEngine(this);
     connect(m_engine, &CaptureEngine::frameAvailable, this, &MainWindow::onFrameAvailable);
+    connect(m_engine, &CaptureEngine::formatChanged, this, &MainWindow::onFormatChanged);
     connect(m_engine, &CaptureEngine::streamFailed, this, &MainWindow::onStreamFailed);
 
     buildInterface();
@@ -494,6 +495,7 @@ StreamRequest MainWindow::preferredRequest(const QString &device, const std::vec
 
 void MainWindow::startStream(const StreamRequest &request)
 {
+    m_pendingRecording = false;
     if (request.fourcc == 0) {
         m_engine->stop();
         m_preview->clearFrame("This camera offers no pixel format KamKontroller can decode.");
@@ -535,10 +537,26 @@ void MainWindow::onFrameAvailable()
     if (!frame)
         return;
     m_preview->setFrame(std::move(frame));
+    if (m_pendingRecording) {
+        m_pendingRecording = false;
+        startRecording(m_pendingTimelapse);
+    }
+}
+
+void MainWindow::onFormatChanged()
+{
+    if (!m_engine->isRunning())
+        return;
+    const NegotiatedFormat fmt = m_engine->format();
+    m_controls->setFormats(m_formats, fmt);
+    m_formatLabel->setText(formatSummary(fmt));
+    if (!m_recorder && !m_stopping)
+        setStatus(QStringLiteral("Live: %1").arg(formatSummary(fmt)));
 }
 
 void MainWindow::onStreamFailed(const QString &message)
 {
+    m_pendingRecording = false;
     m_engine->stop();
     m_controls->setDevice({}); // its fd belongs to the dead device as well
     m_devicePicker->clear();   // forces the rescan to reselect even if the path is reused
@@ -559,6 +577,7 @@ MainWindow::Mode MainWindow::mode() const
 
 void MainWindow::onModeChanged()
 {
+    m_pendingRecording = false;
     QSettings().setValue("ui/mode", int(mode()));
     m_intervalBox->setVisible(mode() == Mode::Timelapse);
     updateRecordingUi();
@@ -568,6 +587,14 @@ void MainWindow::onCaptureClicked()
 {
     if (m_recorder) {
         stopRecording();
+        return;
+    }
+    if (m_pendingRecording) {
+        m_pendingRecording = false;
+        if (m_engine->isRunning())
+            setStatus(QStringLiteral("Live: %1").arg(formatSummary(m_engine->format())));
+        else
+            setStatus("Ready");
         return;
     }
     switch (mode()) {
@@ -588,24 +615,32 @@ void MainWindow::startRecording(bool timelapse)
         setStatus("Start a camera before recording", true);
         return;
     }
+    const NegotiatedFormat fmt = m_engine->format();
+    FramePtr latest = m_engine->peekLatestFrame();
+    if (!latest || latest->rgb.isNull()) {
+        m_pendingRecording = true;
+        m_pendingTimelapse = timelapse;
+        setStatus("Waiting for the first camera frame…");
+        return;
+    }
+    m_pendingRecording = false;
     QString error;
     const QString path = nextOutputPath(timelapse ? "timelapse" : "videos", "mkv", &error);
     if (path.isEmpty()) {
         setStatus(error, true);
         return;
     }
-    const NegotiatedFormat fmt = m_engine->format();
-    FramePtr latest = m_engine->peekLatestFrame();
     RecordingConfig cfg;
     cfg.mode = timelapse ? RecordingConfig::Mode::Timelapse : RecordingConfig::Mode::Video;
     cfg.codec = videoCodec();
     cfg.path = path.toStdString();
     cfg.sourceFourcc = fmt.fourcc;
-    // For MJPEG sources the decoded size is authoritative.
-    cfg.width = latest ? latest->rgb.width() : int(fmt.width);
-    cfg.height = latest ? latest->rgb.height() : int(fmt.height);
+    // The delivered preview frame and the reported format describe the same image.
+    cfg.width = latest->rgb.width();
+    cfg.height = latest->rgb.height();
     const double measured = m_engine->stats().fps;
-    cfg.inputFps = fmt.interval.fps() > 0 ? fmt.interval.fps() : (measured > 0 ? measured : 30);
+    const double reported = fmt.interval.fps();
+    cfg.inputFps = measured > 0 ? measured : (reported > 0 ? reported : 30);
     cfg.quality = cfg.codec == Codec::H264 ? 21 : 88;
     cfg.timelapseIntervalSec = m_interval->value();
     cfg.timelapseOutputFps = 24;

@@ -20,7 +20,9 @@
 #include <QVideoFrame>
 #endif
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 
 namespace kam {
@@ -94,19 +96,91 @@ bool CaptureEngine::start(const StreamRequest &request, std::string *error)
     session->setCamera(camera);
     session->setVideoSink(sink);
 
-    connect(sink, &QVideoSink::videoFrameChanged, this, [this](const QVideoFrame &videoFrame) {
-        QImage image = videoFrame.toImage();
-        if (image.isNull())
+    // Per-stream measurement state for the Qt Multimedia path. Reported format and statistics
+    // come from the frames that QVideoSink actually delivers, not from the requested parameters.
+    struct RateState
+    {
+        int64_t windowStartUs = -1;
+        uint64_t windowFrames = 0;
+        double convertEma = 0;
+        bool intervalMeasured = false;
+    };
+    auto rate = std::make_shared<RateState>();
+
+    connect(sink, &QVideoSink::videoFrameChanged, this, [this, rate](const QVideoFrame &videoFrame) {
+        if (!m_running.load())
             return;
+        using Clock = std::chrono::steady_clock;
+        QImage image = videoFrame.toImage();
+        if (image.isNull()) {
+            std::lock_guard lock(m_statsMutex);
+            ++m_stats.corrupt;
+            return;
+        }
+        const auto t0 = Clock::now();
         image = image.convertToFormat(QImage::Format_RGB32).copy();
+        const double convertMs = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
         auto frame = std::make_shared<Frame>();
+        frame->fourcc = V4L2_PIX_FMT_RGB24;
         frame->width = image.width();
         frame->height = image.height();
         frame->stride = int(image.bytesPerLine());
         frame->rgb = std::move(image);
         frame->timestampUs = videoFrame.startTime() >= 0
             ? videoFrame.startTime()
-            : int64_t(std::chrono::steady_clock::now().time_since_epoch().count() / 1000);
+            : int64_t(Clock::now().time_since_epoch().count() / 1000);
+
+        const uint32_t bytesPerLine = uint32_t(frame->rgb.bytesPerLine());
+        const uint32_t sizeImage = uint32_t(frame->rgb.sizeInBytes());
+        bool reportFormatChange = false;
+        {
+            std::lock_guard lock(m_formatMutex);
+            if (m_format.fourcc != V4L2_PIX_FMT_RGB24 || m_format.width != uint32_t(frame->width)
+                || m_format.height != uint32_t(frame->height)
+                || m_format.bytesPerLine != bytesPerLine || m_format.sizeImage != sizeImage) {
+                m_format.fourcc = V4L2_PIX_FMT_RGB24;
+                m_format.width = uint32_t(frame->width);
+                m_format.height = uint32_t(frame->height);
+                m_format.bytesPerLine = bytesPerLine;
+                m_format.sizeImage = sizeImage;
+                reportFormatChange = true;
+            }
+        }
+
+        double measuredFps = 0;
+        bool setIntervalFromMeasurement = false;
+        {
+            std::lock_guard lock(m_statsMutex);
+            m_stats.frames++;
+            rate->convertEma = rate->convertEma == 0 ? convertMs : rate->convertEma * 0.9 + convertMs * 0.1;
+            m_stats.convertMs = rate->convertEma;
+            if (rate->windowStartUs < 0 || frame->timestampUs < rate->windowStartUs) {
+                rate->windowStartUs = frame->timestampUs;
+                rate->windowFrames = 1;
+            } else {
+                ++rate->windowFrames;
+                const int64_t elapsedUs = frame->timestampUs - rate->windowStartUs;
+                if (elapsedUs >= 1000000 && rate->windowFrames > 1) {
+                    measuredFps = double(rate->windowFrames - 1) * 1e6 / double(elapsedUs);
+                    m_stats.fps = measuredFps;
+                    rate->windowStartUs = frame->timestampUs;
+                    rate->windowFrames = 1;
+                    if (!rate->intervalMeasured && measuredFps > 0) {
+                        rate->intervalMeasured = true;
+                        setIntervalFromMeasurement = true;
+                    }
+                }
+            }
+        }
+        if (setIntervalFromMeasurement) {
+            const uint32_t den = uint32_t(std::max(1.0, std::round(measuredFps * 1000.0)));
+            {
+                std::lock_guard lock(m_formatMutex);
+                // Keep the requested interval only until a measured window is available.
+                m_format.interval = {1000, den};
+            }
+            reportFormatChange = true;
+        }
 
         {
             std::lock_guard lock(m_frameMutex);
@@ -117,6 +191,8 @@ bool CaptureEngine::start(const StreamRequest &request, std::string *error)
             if (m_sink && m_sink->wantsFrame(frame->timestampUs))
                 m_sink->pushFrame(frame);
         }
+        if (reportFormatChange)
+            emit formatChanged();
         if (!m_notifyPending.exchange(true))
             QMetaObject::invokeMethod(this, [this] { emit frameAvailable(); }, Qt::QueuedConnection);
     });
@@ -124,7 +200,18 @@ bool CaptureEngine::start(const StreamRequest &request, std::string *error)
     m_camera = camera;
     m_captureSession = session;
     m_videoSink = sink;
-    m_format = {0, request.width, request.height, 0, 0, request.interval};
+    {
+        std::lock_guard lock(m_formatMutex);
+        m_format = {0, request.width, request.height, 0, 0, request.interval};
+    }
+    {
+        std::lock_guard lock(m_statsMutex);
+        m_stats = {};
+    }
+    {
+        std::lock_guard lock(m_frameMutex);
+        m_latest.reset();
+    }
     m_devicePath = request.device;
     m_running = true;
     m_stopRequested = false;
@@ -155,7 +242,10 @@ bool CaptureEngine::start(const StreamRequest &request, std::string *error)
     if (!m_jpeg)
         m_jpeg = tj3Init(TJINIT_DECOMPRESS);
 
-    m_format = negotiated;
+    {
+        std::lock_guard lock(m_formatMutex);
+        m_format = negotiated;
+    }
     m_devicePath = request.device;
     {
         std::lock_guard lock(m_statsMutex);
@@ -232,6 +322,12 @@ CaptureStats CaptureEngine::stats() const
 {
     std::lock_guard lock(m_statsMutex);
     return m_stats;
+}
+
+NegotiatedFormat CaptureEngine::format() const
+{
+    std::lock_guard lock(m_formatMutex);
+    return m_format;
 }
 
 bool CaptureEngine::convert(const V4l2Device::Buffer &buf, Frame *frame)
