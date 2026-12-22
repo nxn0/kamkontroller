@@ -181,21 +181,30 @@ void CaptureEngine::stop()
 {
 #ifndef __linux__
     ++m_generation; // ignore failures queued by a camera that is being torn down
+    m_running = false;
+    m_stopRequested = true;
+    m_notifyPending = false;
+
+    // Detach every object from the session before destroying it, so the session and the camera
+    // never observe a sink or camera that is already gone.
+    if (m_captureSession) {
+        m_captureSession->setCamera(nullptr);
+        m_captureSession->setVideoSink(nullptr);
+    }
     if (m_camera) {
-        auto *camera = static_cast<QCamera *>(m_camera);
-        camera->stop();
-        if (m_captureSession)
-            static_cast<QMediaCaptureSession *>(m_captureSession)->setCamera(nullptr);
-        delete camera;
+        m_camera->stop();
+        delete m_camera;
         m_camera = nullptr;
     }
-    if (m_captureSession) {
-        delete static_cast<QMediaCaptureSession *>(m_captureSession);
-        m_captureSession = nullptr;
-    }
+    delete m_captureSession;
+    m_captureSession = nullptr;
+    delete m_videoSink;
     m_videoSink = nullptr;
-    m_running = false;
-    m_latest.reset();
+
+    {
+        std::lock_guard lock(m_frameMutex);
+        m_latest.reset();
+    }
     qCInfo(lcCapture, "Qt Multimedia camera stopped");
 #else
     m_stopRequested = true;

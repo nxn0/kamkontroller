@@ -18,6 +18,12 @@
 
 namespace kam {
 
+#ifndef __linux__
+class QCamera;
+class QMediaCaptureSession;
+class QVideoSink;
+#endif
+
 struct StreamRequest
 {
     std::string device;
@@ -88,9 +94,10 @@ private:
 
     void *m_jpeg = nullptr; // tjhandle, used only on the capture thread
 #ifndef __linux__
-    void *m_camera = nullptr;
-    void *m_captureSession = nullptr;
-    void *m_videoSink = nullptr;
+    // Qt Multimedia objects created by start() and destroyed by stop(), on the Qt main thread.
+    QCamera *m_camera = nullptr;
+    QMediaCaptureSession *m_captureSession = nullptr;
+    QVideoSink *m_videoSink = nullptr;
 #endif
 };
 

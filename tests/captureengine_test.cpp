@@ -2,8 +2,10 @@
 
 #include <QCamera>
 #include <QCameraDevice>
+#include <QMediaCaptureSession>
 #include <QMediaDevices>
 #include <QSignalSpy>
+#include <QVideoSink>
 #include <QtTest>
 
 using namespace kam;
@@ -32,6 +34,8 @@ private slots:
     void reportsRuntimeCameraError();
     void ignoresFailureQueuedBeforeStop();
     void restartsAfterStop();
+    void stopReleasesCaptureObjects();
+    void repeatedRestartsDoNotAccumulate();
 };
 
 void CaptureEngineTest::rejectsUnknownCamera()
@@ -131,6 +135,59 @@ void CaptureEngineTest::restartsAfterStop()
         QVERIFY2(!restartError.empty(), "A failed restart must return an actionable error message");
     QCOMPARE(engine.isRunning(), restarted);
     engine.stop();
+}
+
+void CaptureEngineTest::stopReleasesCaptureObjects()
+{
+    const auto cameras = QMediaDevices::videoInputs();
+    if (cameras.isEmpty())
+        QSKIP("No Qt Multimedia camera devices are available on this machine");
+
+    CaptureEngine engine;
+    std::string error;
+    if (!engine.start(requestFor(cameras.first().id()), &error))
+        QSKIP("The camera could not be started; the startup failure path is covered separately");
+
+    QCOMPARE(engine.findChildren<QCamera *>().size(), 1);
+    QCOMPARE(engine.findChildren<QMediaCaptureSession *>().size(), 1);
+    QCOMPARE(engine.findChildren<QVideoSink *>().size(), 1);
+
+    engine.stop();
+    QVERIFY(!engine.isRunning());
+    QVERIFY2(engine.findChildren<QCamera *>().isEmpty(), "the camera must be destroyed on stop");
+    QVERIFY2(engine.findChildren<QMediaCaptureSession *>().isEmpty(), "the capture session must be destroyed on stop");
+    QVERIFY2(engine.findChildren<QVideoSink *>().isEmpty(), "the video sink must be destroyed on stop");
+    QVERIFY(!engine.peekLatestFrame());
+
+    // Stopping an already stopped engine must stay safe.
+    engine.stop();
+    QVERIFY(!engine.isRunning());
+    QVERIFY(engine.findChildren<QCamera *>().isEmpty());
+}
+
+void CaptureEngineTest::repeatedRestartsDoNotAccumulate()
+{
+    const auto cameras = QMediaDevices::videoInputs();
+    if (cameras.isEmpty())
+        QSKIP("No Qt Multimedia camera devices are available on this machine");
+
+    CaptureEngine engine;
+    for (int cycle = 0; cycle < 3; ++cycle) {
+        std::string error;
+        if (!engine.start(requestFor(cameras.first().id()), &error))
+            QSKIP("The camera could not be started; the startup failure path is covered separately");
+
+        QVERIFY(engine.isRunning());
+        QCOMPARE(engine.findChildren<QCamera *>().size(), 1);
+        QCOMPARE(engine.findChildren<QMediaCaptureSession *>().size(), 1);
+        QCOMPARE(engine.findChildren<QVideoSink *>().size(), 1);
+
+        engine.stop();
+        QVERIFY(!engine.isRunning());
+        QVERIFY2(engine.findChildren<QCamera *>().isEmpty(), "a restart must not retain a camera");
+        QVERIFY2(engine.findChildren<QMediaCaptureSession *>().isEmpty(), "a restart must not retain a capture session");
+        QVERIFY2(engine.findChildren<QVideoSink *>().isEmpty(), "a restart must not retain a video sink");
+    }
 }
 
 QTEST_MAIN(CaptureEngineTest)
