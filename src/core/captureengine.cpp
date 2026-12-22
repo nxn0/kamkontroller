@@ -126,6 +126,8 @@ bool CaptureEngine::start(const StreamRequest &request, std::string *error)
     m_videoSink = sink;
     m_format = {0, request.width, request.height, 0, 0, request.interval};
     m_devicePath = request.device;
+    // A notification left pending by the previous stream must not hide the first new frame.
+    m_notifyPending = false;
     m_running = true;
     m_stopRequested = false;
     camera->start();
@@ -181,6 +183,7 @@ void CaptureEngine::stop()
 {
 #ifndef __linux__
     ++m_generation; // ignore failures queued by a camera that is being torn down
+    m_notifyPending = false;
     if (m_camera) {
         auto *camera = static_cast<QCamera *>(m_camera);
         camera->stop();
@@ -201,6 +204,7 @@ void CaptureEngine::stop()
     m_stopRequested = true;
     if (m_thread.joinable())
         m_thread.join();
+    m_notifyPending = false;
     m_running = false;
     if (m_device.isOpen()) {
         m_device.close();

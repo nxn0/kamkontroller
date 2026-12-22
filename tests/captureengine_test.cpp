@@ -32,6 +32,7 @@ private slots:
     void reportsRuntimeCameraError();
     void ignoresFailureQueuedBeforeStop();
     void restartsAfterStop();
+    void notifiesAfterRestartWithPendingFrame();
 };
 
 void CaptureEngineTest::rejectsUnknownCamera()
@@ -130,6 +131,35 @@ void CaptureEngineTest::restartsAfterStop()
     if (!restarted)
         QVERIFY2(!restartError.empty(), "A failed restart must return an actionable error message");
     QCOMPARE(engine.isRunning(), restarted);
+    engine.stop();
+}
+
+// The frame notification is coalesced until takeLatestFrame() runs. A notification that is still
+// pending when the camera stops must not survive into the next stream, otherwise the restarted
+// camera can deliver frames that never reach the preview.
+void CaptureEngineTest::notifiesAfterRestartWithPendingFrame()
+{
+    const auto cameras = QMediaDevices::videoInputs();
+    if (cameras.isEmpty())
+        QSKIP("No Qt Multimedia camera devices are available on this machine");
+
+    CaptureEngine engine;
+    QSignalSpy notifications(&engine, &CaptureEngine::frameAvailable);
+
+    std::string error;
+    if (!engine.start(requestFor(cameras.first().id()), &error))
+        QSKIP("The camera could not be started; the startup failure path is covered separately");
+    QTRY_VERIFY_WITH_TIMEOUT(notifications.count() >= 1, 10000);
+
+    // Keep the notification pending: takeLatestFrame() is deliberately not called.
+    engine.stop();
+    notifications.clear();
+
+    std::string restartError;
+    if (!engine.start(requestFor(cameras.first().id()), &restartError))
+        QSKIP("The camera could not be restarted; restart failure is covered by restartsAfterStop()");
+    QTRY_VERIFY_WITH_TIMEOUT(notifications.count() >= 1, 10000);
+    QVERIFY(engine.takeLatestFrame());
     engine.stop();
 }
 
