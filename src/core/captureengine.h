@@ -47,7 +47,7 @@ public:
     bool start(const StreamRequest &request, std::string *error);
     void stop();
     bool isRunning() const { return m_running.load(); }
-    NegotiatedFormat format() const { return m_format; }
+    NegotiatedFormat format() const;
     std::string devicePath() const { return m_devicePath; }
 
     // Returns the newest frame and re-arms the frameAvailable() notification.
@@ -61,12 +61,15 @@ signals:
     // Coalesced: emitted at most once until takeLatestFrame() is called.
     void frameAvailable();
     void streamFailed(const QString &message);
+    // Emitted when the actual delivered stream format differs from the last reported one.
+    void formatChanged();
 
 private:
     void run();
     bool convert(const V4l2Device::Buffer &buffer, Frame *frame);
 
     V4l2Device m_device;
+    mutable std::mutex m_formatMutex;
     NegotiatedFormat m_format;
     std::string m_devicePath;
     std::thread m_thread;
