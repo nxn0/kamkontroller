@@ -52,6 +52,10 @@ else()
     target_link_libraries(kamcore PUBLIC Qt6::Multimedia)
 endif()
 target_compile_options(kamcore PRIVATE -Wall -Wextra)
+if(X264_FOUND)
+    target_compile_definitions(kamcore PRIVATE KAM_HAVE_X264)
+    target_link_libraries(kamcore PRIVATE PkgConfig::X264)
+endif()
 
 add_executable(kamkontroller
     src/main.cpp
