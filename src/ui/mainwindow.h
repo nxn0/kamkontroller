@@ -45,6 +45,7 @@ private:
     void changeFormat(uint32_t fourcc, uint32_t width, uint32_t height, kam::Fraction interval);
     kam::StreamRequest preferredRequest(const QString &device, const std::vector<kam::PixelFormat> &formats) const;
     void onFrameAvailable();
+    void onFormatChanged();
     void onStreamFailed(const QString &message);
 
     Mode mode() const;
@@ -69,6 +70,8 @@ private:
     kam::CaptureEngine *m_engine = nullptr;
     std::shared_ptr<kam::Recorder> m_recorder;
     bool m_stopping = false;
+    bool m_pendingRecording = false;
+    bool m_pendingTimelapse = false;
     QDateTime m_recordingStarted;
     QString m_currentDevice;
     std::vector<kam::PixelFormat> m_formats;
