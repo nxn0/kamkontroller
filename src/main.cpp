@@ -42,12 +42,13 @@ int main(int argc, char *argv[])
     QCommandLineOption debug({"d", "debug"}, "Open the debug console at startup and enable verbose logging.");
     QCommandLineOption verbose("verbose", "Verbose logging to stderr.");
     QCommandLineOption controls("controls", "Open the camera controls panel at startup.");
+    QCommandLineOption testCamera("test-camera", "Use a deterministic generated camera (testing).");
     QCommandLineOption screenshot("screenshot", "Save a screenshot of the main window to <file> and exit (testing).", "file");
     QCommandLineOption delay("screenshot-delay", "Milliseconds to wait before --screenshot (default 2500).", "ms", "2500");
     QCommandLineOption autoCapture("auto",
         "Testing: after startup, click the capture button in <mode> (video|photo|timelapse), stop after <seconds>, "
         "then quit. Combine with --screenshot to grab the window mid-capture.", "mode:seconds");
-    parser.addOptions({debug, verbose, controls, screenshot, delay, autoCapture});
+    parser.addOptions({debug, verbose, controls, testCamera, screenshot, delay, autoCapture});
     parser.process(application);
 
     const bool debugMode = parser.isSet(debug) || qEnvironmentVariableIsSet("KAM_DEBUG");
@@ -56,6 +57,8 @@ int main(int argc, char *argv[])
            qPrintable(QGuiApplication::platformName()));
 
     MainWindow window;
+    if (parser.isSet(testCamera))
+        window.enableTestCamera();
     window.show();
 
 #ifdef __linux__
