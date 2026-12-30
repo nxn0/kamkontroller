@@ -2,8 +2,6 @@
 
 Thank you for helping improve KamKontroller. Bug reports, fixes, documentation improvements, tests, and focused features are welcome.
 
-if you are from osdc, please claim the issue in osdc site before proceeding.
-
 ## Ways to Contribute
 
 - Report reproducible camera, capture, recording, or UI issues.
@@ -222,3 +220,6 @@ Do not publish a security vulnerability in a public issue before maintainers hav
 ## Code of Conduct
 
 By contributing, you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md). Be constructive, respectful, and specific in code reviews and issue discussions.
+
+## AI usage
+AI assisted coding is allowed as long as you can explain your code and take responsibilities. 
