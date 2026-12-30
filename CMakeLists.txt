@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.21)
 project(KamKontroller VERSION 2.0 LANGUAGES C CXX)
 
+include(CTest)
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_C_STANDARD 99)
@@ -78,8 +80,19 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 else()
     # Qt Multimedia capture error handling tests.
     find_package(Qt6 6.2 REQUIRED COMPONENTS Test)
-    enable_testing()
     add_executable(kamkontroller-tests tests/captureengine_test.cpp)
     target_link_libraries(kamkontroller-tests PRIVATE kamcore Qt6::Test)
     add_test(NAME kamkontroller-tests COMMAND kamkontroller-tests)
+endif()
+
+if(BUILD_TESTING)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(
+        NAME kamkontroller-e2e
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/run.py $<TARGET_FILE:kamkontroller>
+    )
+    set_tests_properties(kamkontroller-e2e PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        TIMEOUT 90
+    )
 endif()

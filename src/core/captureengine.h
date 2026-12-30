@@ -45,6 +45,9 @@ public:
     ~CaptureEngine() override;
 
     bool start(const StreamRequest &request, std::string *error);
+    // Deterministic frame source for the app's --test-camera end-to-end mode.
+    void startTestStream(const StreamRequest &request);
+    void submitTestFrame(QImage image);
     void stop();
     bool isRunning() const { return m_running.load(); }
     NegotiatedFormat format() const;
@@ -76,6 +79,8 @@ private:
     std::atomic<bool> m_running {false};
     std::atomic<bool> m_stopRequested {false};
     std::atomic<bool> m_notifyPending {false};
+    bool m_testStream = false;
+    uint32_t m_testSequence = 0;
     // Incremented by every start() (GUI thread). A failure posted by an old stream's thread is
     // ignored if a newer stream has started since.
     uint64_t m_generation = 0;

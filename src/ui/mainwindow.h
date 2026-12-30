@@ -27,6 +27,7 @@ public:
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
 
+    void enableTestCamera();
     void showDebugWindow();
     void setControlsVisible(bool visible);
 
@@ -72,6 +73,8 @@ private:
     bool m_stopping = false;
     bool m_pendingRecording = false;
     bool m_pendingTimelapse = false;
+    bool m_testCamera = false;
+    uint32_t m_testFrameSequence = 0;
     QDateTime m_recordingStarted;
     QString m_currentDevice;
     std::vector<kam::PixelFormat> m_formats;
@@ -90,6 +93,7 @@ private:
     QLabel *m_status = nullptr;
     QTimer *m_tick = nullptr;
     QTimer *m_hotplug = nullptr;
+    QTimer *m_testFrameTimer = nullptr;
     QAction *m_overlayAction = nullptr;
     QAction *m_codecH264 = nullptr;
     QAction *m_codecMjpeg = nullptr;

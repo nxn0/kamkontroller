@@ -42,6 +42,7 @@ CaptureEngine::~CaptureEngine()
 bool CaptureEngine::start(const StreamRequest &request, std::string *error)
 {
     stop();
+    m_testStream = false;
 #ifndef __linux__
     const QByteArray cameraId = QByteArray::fromHex(QByteArray(request.device.c_str()));
     QCameraDevice device;
@@ -267,8 +268,93 @@ bool CaptureEngine::start(const StreamRequest &request, std::string *error)
 #endif
 }
 
+void CaptureEngine::startTestStream(const StreamRequest &request)
+{
+    stop();
+    m_testStream = true;
+    m_testSequence = 0;
+    m_devicePath = request.device;
+    {
+        std::lock_guard lock(m_formatMutex);
+        m_format = {
+            V4L2_PIX_FMT_RGB24,
+            request.width,
+            request.height,
+            request.width * 4,
+            request.width * request.height * 4,
+            request.interval
+        };
+    }
+    {
+        std::lock_guard lock(m_statsMutex);
+        m_stats = {};
+    }
+    {
+        std::lock_guard lock(m_frameMutex);
+        m_latest.reset();
+    }
+    m_notifyPending = false;
+    m_running = true;
+    qCInfo(lcCapture, "started deterministic test stream %s", request.device.c_str());
+}
+
+void CaptureEngine::submitTestFrame(QImage image)
+{
+    if (!m_testStream || !m_running || image.isNull())
+        return;
+
+    image = image.convertToFormat(QImage::Format_RGB32);
+    if (image.isNull())
+        return;
+    auto frame = std::make_shared<Frame>();
+    frame->fourcc = V4L2_PIX_FMT_RGB24;
+    frame->width = image.width();
+    frame->height = image.height();
+    frame->stride = int(image.bytesPerLine());
+    frame->rgb = std::move(image);
+    frame->timestampUs = std::chrono::duration_cast<std::chrono::microseconds>(
+                             std::chrono::steady_clock::now().time_since_epoch())
+                             .count();
+    frame->sequence = m_testSequence++;
+
+    {
+        std::lock_guard lock(m_formatMutex);
+        m_format.width = uint32_t(frame->width);
+        m_format.height = uint32_t(frame->height);
+        m_format.bytesPerLine = uint32_t(frame->stride);
+        m_format.sizeImage = uint32_t(frame->rgb.sizeInBytes());
+    }
+    {
+        std::lock_guard lock(m_statsMutex);
+        ++m_stats.frames;
+        m_stats.fps = 30.0;
+    }
+    {
+        std::lock_guard lock(m_frameMutex);
+        m_latest = frame;
+    }
+    {
+        std::lock_guard lock(m_sinkMutex);
+        if (m_sink && m_sink->wantsFrame(frame->timestampUs))
+            m_sink->pushFrame(frame);
+    }
+    m_notifyPending = false;
+    emit frameAvailable();
+}
+
 void CaptureEngine::stop()
 {
+    if (m_testStream) {
+        m_testStream = false;
+        m_running = false;
+        {
+            std::lock_guard lock(m_frameMutex);
+            m_latest.reset();
+        }
+        m_devicePath.clear();
+        qCInfo(lcCapture, "deterministic test stream stopped");
+        return;
+    }
 #ifndef __linux__
     ++m_generation; // ignore failures queued by a camera that is being torn down
     if (m_camera) {

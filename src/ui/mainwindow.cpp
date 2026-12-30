@@ -16,6 +16,7 @@
 #include <QButtonGroup>
 #include <QCloseEvent>
 #include <QComboBox>
+#include <QColor>
 #include <QDesktopServices>
 #include <QDir>
 #include <QDoubleSpinBox>
@@ -149,6 +150,15 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_engine, &CaptureEngine::formatChanged, this, &MainWindow::onFormatChanged);
     connect(m_engine, &CaptureEngine::streamFailed, this, &MainWindow::onStreamFailed);
 
+    m_testFrameTimer = new QTimer(this);
+    m_testFrameTimer->setInterval(33);
+    connect(m_testFrameTimer, &QTimer::timeout, this, [this] {
+        QImage image(640, 480, QImage::Format_RGB32);
+        image.fill(QColor::fromHsv(int(m_testFrameSequence * 7 % 360), 190, 220));
+        ++m_testFrameSequence;
+        m_engine->submitTestFrame(std::move(image));
+    });
+
     buildInterface();
     buildMenus();
 
@@ -173,12 +183,21 @@ MainWindow::MainWindow(QWidget *parent)
 
 MainWindow::~MainWindow()
 {
+    m_testFrameTimer->stop();
     m_engine->setSink(nullptr);
     if (m_recorder) {
         m_recorder->requestStop();
         m_recorder->wait();
     }
     m_engine->stop();
+}
+
+void MainWindow::enableTestCamera()
+{
+    m_testCamera = true;
+    m_interval->setValue(0.1);
+    if (m_codecMjpeg)
+        m_codecMjpeg->setChecked(true);
 }
 
 void MainWindow::buildInterface()
@@ -374,7 +393,11 @@ void MainWindow::buildMenus()
 
 void MainWindow::scanDevices()
 {
-    const auto devices = enumerateDevices();
+    auto devices = enumerateDevices();
+    if (m_testCamera) {
+        devices = {{"kamkontroller-test-camera", "KamKontroller test camera",
+                    "kamkontroller-test-camera", "Synthetic"}};
+    }
     const QString previous = m_devicePicker->currentData().toString();
     QStringList paths;
     for (const auto &d : devices)
@@ -427,6 +450,19 @@ void MainWindow::selectDevice(int index)
 
     QElapsedTimer timer;
     timer.start();
+    if (m_testCamera) {
+        m_formats.clear();
+        m_controls->setDevice({});
+        m_controls->setFormats({}, {});
+        const StreamRequest request {path.toStdString(), V4L2_PIX_FMT_RGB24, 640, 480, {1, 30}};
+        m_engine->startTestStream(request);
+        m_formatLabel->setText(formatSummary(m_engine->format()));
+        m_preview->setMessage("Deterministic test camera");
+        m_testFrameTimer->start();
+        setStatus(QStringLiteral("Live: %1").arg(formatSummary(m_engine->format())));
+        qCInfo(lcCapture, "test camera ready in %lld ms", timer.elapsed());
+        return;
+    }
 #ifdef __linux__
     V4l2Device probe;
     std::string error;

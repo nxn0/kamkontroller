@@ -54,6 +54,7 @@ The recorder uses the original MJPEG or supported YUV data when that avoids an e
 - Linux, Windows, or macOS
 - CMake 3.21 or newer
 - A C99 compiler and C++17 compiler
+- Python 3 for the cross-platform end-to-end test suite
 - `pkg-config` on Linux and macOS
 - Qt 6.2 or newer, Widgets module; Multimedia module on Windows and macOS
 - libjpeg-turbo 3.0 or newer (`libturbojpeg`)
@@ -118,11 +119,18 @@ A build produces:
 - `build/kamkontroller-selftest` — the hardware end-to-end test executable
 - `build/kamkontroller-tests` — Qt Multimedia capture error tests on Windows and macOS
 
-Run the Qt Multimedia capture error tests with:
+Run the registered tests with:
 
 ```sh
 ctest --test-dir build --output-on-failure
 ```
+
+CTest runs the platform-specific end-to-end suite for the current OS through the common
+`tests/e2e/run.py` entry point. The Linux, macOS, and Windows suites each launch the built
+application and exercise its command-line interface, main window, controls/debug windows, and
+photo, video, and timelapse UI flows using Qt's offscreen platform plugin. These tests do not
+require a physical camera; the real-camera Linux pipeline test remains available separately as
+`kamkontroller-selftest`.
 
 Install only the application with:
 
@@ -146,9 +154,12 @@ Command-line options:
 | `--screenshot FILE` | Save a screenshot of the main window and visible tool windows, then exit |
 | `--screenshot-delay MS` | Wait time before `--screenshot`; defaults to 2500 ms |
 | `--auto MODE:SECONDS` | Exercise `video`, `photo`, or `timelapse` capture through the real UI and exit |
+| `--test-camera` | Use a deterministic generated camera for end-to-end tests |
 | `--help`, `--version` | Display Qt command help or version information |
 
 `KAM_DEBUG=1` has the same effect as `--debug`.
+The `--test-camera` option drives the normal preview and capture pipeline with generated frames;
+the end-to-end suites use it to verify saved JPEG photos and Matroska recordings without hardware.
 
 For example:
 
