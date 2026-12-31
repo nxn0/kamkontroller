@@ -365,6 +365,12 @@ void MainWindow::buildMenus()
     });
 
     auto *settings = menuBar()->addMenu("&Settings");
+    auto *openFolder = settings->addAction("Open output folder after capture");
+    openFolder->setCheckable(true);
+    openFolder->setChecked(QSettings().value("capture/openFolder", false).toBool());
+    connect(openFolder, &QAction::toggled, this, [](bool checked) {
+        QSettings().setValue("capture/openFolder", checked);
+    });
     settings->addAction("Default save location…", this, &MainWindow::chooseDefaultLocation);
     auto *codec = settings->addMenu("Video codec");
     auto *group = new QActionGroup(this);
@@ -725,12 +731,13 @@ void MainWindow::onRecordingFinished(bool ok, const QString &message)
     updateRecordingUi();
     if (!m_engine->isRunning())
         m_hotplug->start(); // the stream died during the recording: look for the camera again
-    if (ok)
+    if (ok) {
         setStatus(QStringLiteral("Saved %1  (%2 frames, %3 MB)")
                       .arg(QFileInfo(message).fileName())
                       .arg(s.framesWritten)
                       .arg(s.bytesWritten / 1048576.0, 0, 'f', 1));
-    else
+        openSavedFolder(message);
+    } else
         setStatus(QStringLiteral("Recording failed: %1").arg(message), true);
 }
 
@@ -771,6 +778,8 @@ void MainWindow::capturePhoto()
                 self->setStatus(ok ? QStringLiteral("Saved %1").arg(QFileInfo(path).fileName())
                                    : QStringLiteral("Could not save photo: %1").arg(QString::fromStdString(err)),
                                 !ok);
+            if (self && ok)
+                self->openSavedFolder(path);
         });
     });
 }
@@ -930,6 +939,15 @@ QString MainWindow::nextOutputPath(const QString &category, const QString &exten
     for (int n = 2; QFileInfo::exists(path); ++n)
         path = QDir(directory).filePath(QStringLiteral("kamkontroller_%1_%2.%3").arg(stamp).arg(n).arg(extension));
     return path;
+}
+
+void MainWindow::openSavedFolder(const QString &path)
+{
+    if (!QSettings().value("capture/openFolder", false).toBool())
+        return;
+    const QString folder = QFileInfo(path).absolutePath();
+    if (!QDesktopServices::openUrl(QUrl::fromLocalFile(folder)))
+        setStatus(QStringLiteral("Capture saved. Open this folder manually: %1").arg(folder), true);
 }
 
 void MainWindow::chooseDefaultLocation()
