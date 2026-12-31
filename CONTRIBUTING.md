@@ -1,6 +1,7 @@
 # Contributing to KamKontroller
 
 Thank you for helping improve KamKontroller. Bug reports, fixes, documentation improvements, tests, and focused features are welcome.
+for new contributors, please introduce yourself [here](https://github.com/nxn0/kamkontroller/discussions/82) before requesting assignment. 
 
 ## Ways to Contribute
 
