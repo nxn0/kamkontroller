@@ -93,6 +93,9 @@ ControlsPanel::ControlsPanel(QWidget *parent)
     m_formatBox = new QComboBox(formatGrid);
     m_sizeBox = new QComboBox(formatGrid);
     m_rateBox = new QComboBox(formatGrid);
+    m_formatBox->setAccessibleName("Pixel format");
+    m_sizeBox->setAccessibleName("Resolution");
+    m_rateBox->setAccessibleName("Frame rate");
     m_formatBox->setToolTip("Pixel format delivered by the camera. MJPEG allows higher resolutions over USB 2.");
     m_sizeBox->setToolTip("Capture resolution");
     m_rateBox->setToolTip("Frame rate requested from the camera");
@@ -311,6 +314,8 @@ void ControlsPanel::rebuildControls()
         switch (control.type) {
         case V4L2_CTRL_TYPE_BOOLEAN: {
             auto *box = new QCheckBox(row);
+            box->setAccessibleName(name->text());
+            name->setBuddy(box);
             rowLayout->addWidget(box);
             rowLayout->addStretch();
             connect(box, &QCheckBox::toggled, this, [this, id](bool on) { applyControl(id, on ? 1 : 0); });
@@ -324,6 +329,8 @@ void ControlsPanel::rebuildControls()
         case V4L2_CTRL_TYPE_MENU:
         case V4L2_CTRL_TYPE_INTEGER_MENU: {
             auto *combo = new QComboBox(row);
+            combo->setAccessibleName(name->text());
+            name->setBuddy(combo);
             for (const auto &item : control.menu)
                 combo->addItem(QString::fromStdString(item.name), qlonglong(item.index));
             rowLayout->addWidget(combo, 1);
@@ -341,6 +348,8 @@ void ControlsPanel::rebuildControls()
         }
         case V4L2_CTRL_TYPE_BUTTON: {
             auto *button = new QPushButton("Run", row);
+            button->setAccessibleName(name->text());
+            name->setBuddy(button);
             rowLayout->addWidget(button);
             rowLayout->addStretch();
             connect(button, &QPushButton::clicked, this, [this, id] { applyControl(id, 1); });
@@ -353,11 +362,14 @@ void ControlsPanel::rebuildControls()
         default: {
             if ((control.type == V4L2_CTRL_TYPE_INTEGER || control.type == V4L2_CTRL_TYPE_INTEGER64) && fitsInt(control)) {
                 auto *spin = new QSpinBox(row);
+                spin->setAccessibleName(name->text());
+                name->setBuddy(spin);
                 spin->setRange(int(control.minimum), int(control.maximum));
                 spin->setSingleStep(int(std::min<uint64_t>(control.step, std::numeric_limits<int>::max())));
                 spin->setKeyboardTracking(false);
                 spin->setFixedWidth(76);
                 auto *slider = new QSlider(Qt::Horizontal, row);
+                slider->setAccessibleName(name->text());
                 slider->setRange(spin->minimum(), spin->maximum());
                 slider->setSingleStep(spin->singleStep());
                 slider->setPageStep(std::max<int>(spin->singleStep(), int((control.maximum - control.minimum) / 10)));
@@ -389,7 +401,10 @@ void ControlsPanel::rebuildControls()
                 };
             } else {
                 auto *edit = new QLineEdit(row);
+                edit->setAccessibleName(name->text());
+                name->setBuddy(edit);
                 auto *apply = new QPushButton("Set", row);
+                apply->setAccessibleName("Set " + name->text());
                 rowLayout->addWidget(edit, 1);
                 rowLayout->addWidget(apply);
                 auto commit = [this, id, edit] {
