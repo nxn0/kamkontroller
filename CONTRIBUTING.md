@@ -37,6 +37,7 @@ Before working:
 3. Discuss the scope, approach, and acceptance criteria in the issue before writing code.
 
 Unassigned work may be closed or duplicated by another contributor's work.
+A contributor can only work on two issues at a time to ensure fairness for all other contributors.
 
 ## Development Environment
 
