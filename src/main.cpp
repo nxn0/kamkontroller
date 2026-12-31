@@ -33,7 +33,7 @@ int main(int argc, char *argv[])
     QApplication application(argc, argv);
     application.setApplicationName("KamKontroller");
     application.setOrganizationName("KamKontroller");
-    application.setApplicationVersion(QStringLiteral(KAM_VERSION));
+    application.setApplicationVersion(QStringLiteral("2.0"));
 
     QCommandLineParser parser;
     parser.setApplicationDescription("Cross-platform camera console");
@@ -53,7 +53,7 @@ int main(int argc, char *argv[])
 
     const bool debugMode = parser.isSet(debug) || qEnvironmentVariableIsSet("KAM_DEBUG");
     kam::LogBus::install(debugMode || parser.isSet(verbose));
-    qCInfo(lcUi, "KamKontroller %s starting (Qt %s, platform %s)", KAM_VERSION, qVersion(),
+    qCInfo(lcUi, "KamKontroller %s starting (Qt %s, platform %s)", "2.0", qVersion(),
            qPrintable(QGuiApplication::platformName()));
 
     MainWindow window;

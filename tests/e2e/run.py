@@ -26,9 +26,18 @@ def main():
     suite_name = platform_suite()
     print(f"Running KamKontroller {suite_name} end-to-end suite", flush=True)
     suite = importlib.import_module(f"test_{suite_name}")
-    result = unittest.TextTestRunner(verbosity=2).run(
-        unittest.defaultTestLoader.loadTestsFromModule(suite)
-    )
+    platform_tests = unittest.TestSuite()
+    for test_name in dir(suite):
+        test_class = getattr(suite, test_name)
+        if (
+            isinstance(test_class, type)
+            and issubclass(test_class, unittest.TestCase)
+            and test_class.__module__ == suite.__name__
+        ):
+            platform_tests.addTests(
+                unittest.defaultTestLoader.loadTestsFromTestCase(test_class)
+            )
+    result = unittest.TextTestRunner(verbosity=2).run(platform_tests)
     raise SystemExit(0 if result.wasSuccessful() else 1)
 
 
