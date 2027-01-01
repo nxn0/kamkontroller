@@ -221,6 +221,7 @@ void MainWindow::buildInterface()
     top->addWidget(brand);
     top->addSpacing(12);
     m_devicePicker = new QComboBox(root);
+    m_devicePicker->setAccessibleName("Camera");
     m_devicePicker->setMinimumWidth(260);
     m_devicePicker->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     m_devicePicker->setToolTip("Camera");
@@ -285,8 +286,11 @@ void MainWindow::buildInterface()
     auto *ib = new QHBoxLayout(m_intervalBox);
     ib->setContentsMargins(0, 0, 0, 0);
     ib->setSpacing(6);
-    ib->addWidget(new QLabel("One frame every", m_intervalBox));
+    auto *intervalLabel = new QLabel("One frame every", m_intervalBox);
+    ib->addWidget(intervalLabel);
     m_interval = new QDoubleSpinBox(m_intervalBox);
+    m_interval->setAccessibleName("Timelapse interval in seconds");
+    intervalLabel->setBuddy(m_interval);
     m_interval->setRange(0.1, 3600);
     m_interval->setDecimals(1);
     m_interval->setSuffix(" s");
