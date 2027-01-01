@@ -6,10 +6,18 @@
 
 #include <QMetaObject>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 
 namespace kam {
+
+double sanitizeTimelapseOutputFps(double fps)
+{
+    if (!std::isfinite(fps) || fps <= 0.0)
+        return kDefaultTimelapseOutputFps;
+    return std::clamp(fps, kMinTimelapseOutputFps, kMaxTimelapseOutputFps);
+}
 
 Recorder::Recorder(QObject *parent)
     : QObject(parent)
@@ -46,8 +54,10 @@ bool Recorder::start(const RecordingConfig &config, std::string *error)
         return false;
     }
     const bool timelapse = config.mode == RecordingConfig::Mode::Timelapse;
+    if (timelapse)
+        m_config.timelapseOutputFps = sanitizeTimelapseOutputFps(config.timelapseOutputFps);
     m_encoder->setLowLatency(timelapse);
-    const double outFps = timelapse ? config.timelapseOutputFps : config.inputFps;
+    const double outFps = timelapse ? m_config.timelapseOutputFps : config.inputFps;
     if (!m_encoder->open(m_config.width, m_config.height, outFps, config.quality, error))
         return false;
 
@@ -81,8 +91,8 @@ bool Recorder::start(const RecordingConfig &config, std::string *error)
            m_config.height, outFps, config.quality);
     if (timelapse)
         qCInfo(lcRecord, "timelapse: 1 frame every %.2f s, played back at %.0f fps (%.1fx speed-up)",
-               config.timelapseIntervalSec, config.timelapseOutputFps,
-               config.timelapseIntervalSec * config.timelapseOutputFps);
+               m_config.timelapseIntervalSec, m_config.timelapseOutputFps,
+               m_config.timelapseIntervalSec * m_config.timelapseOutputFps);
     m_thread = std::thread(&Recorder::run, this);
     return true;
 }

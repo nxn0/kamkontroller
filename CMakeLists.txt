@@ -59,12 +59,16 @@ if(X264_FOUND)
     target_link_libraries(kamcore PRIVATE PkgConfig::X264)
 endif()
 
-add_executable(kamkontroller
-    src/main.cpp
+set(KAM_UI_SOURCES
     src/ui/mainwindow.cpp src/ui/mainwindow.h
     src/ui/previewwidget.cpp src/ui/previewwidget.h
     src/ui/controlspanel.cpp src/ui/controlspanel.h
     src/ui/debugwindow.cpp src/ui/debugwindow.h
+)
+
+add_executable(kamkontroller
+    src/main.cpp
+    ${KAM_UI_SOURCES}
 )
 target_link_libraries(kamkontroller PRIVATE kamcore Qt6::Widgets PkgConfig::TURBOJPEG)
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -86,6 +90,20 @@ else()
 endif()
 
 if(BUILD_TESTING)
+    find_package(Qt6 6.2 REQUIRED COMPONENTS Test)
+    add_executable(kamkontroller-timelapse-tests tests/timelapse_test.cpp ${KAM_UI_SOURCES})
+    target_link_libraries(kamkontroller-timelapse-tests PRIVATE kamcore Qt6::Widgets Qt6::Test PkgConfig::TURBOJPEG)
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        target_link_libraries(kamkontroller-timelapse-tests PRIVATE Qt6::Multimedia)
+    endif()
+    target_compile_options(kamkontroller-timelapse-tests PRIVATE -Wall -Wextra)
+    target_compile_definitions(kamkontroller-timelapse-tests PRIVATE KAM_VERSION="${PROJECT_VERSION}")
+    add_test(NAME kamkontroller-timelapse-tests COMMAND kamkontroller-timelapse-tests)
+    set_tests_properties(kamkontroller-timelapse-tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        TIMEOUT 60
+    )
+
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     add_test(
         NAME kamkontroller-e2e

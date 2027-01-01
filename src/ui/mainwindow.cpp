@@ -32,11 +32,15 @@
 #include <QSaveFile>
 #include <QSettings>
 #include <QShortcut>
+#include <QSpinBox>
 #include <QStandardPaths>
 #include <QThreadPool>
 #include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
+
+#include <algorithm>
+#include <cmath>
 
 using namespace kam;
 
@@ -283,16 +287,24 @@ void MainWindow::buildInterface()
     m_intervalBox = new QWidget(root);
     m_intervalBox->setObjectName("intervalBox");
     auto *ib = new QHBoxLayout(m_intervalBox);
-    ib->setContentsMargins(0, 0, 0, 0);
+    ib->setContentsMargins(0, 0, 10, 0);
     ib->setSpacing(6);
-    ib->addWidget(new QLabel("One frame every", m_intervalBox));
+    ib->addWidget(new QLabel("Every", m_intervalBox));
     m_interval = new QDoubleSpinBox(m_intervalBox);
+    m_interval->setObjectName("timelapseInterval");
     m_interval->setRange(0.1, 3600);
     m_interval->setDecimals(1);
     m_interval->setSuffix(" s");
     m_interval->setMinimumWidth(84);
-    m_interval->setToolTip("Timelapse capture interval. Output plays at 24 fps.");
     ib->addWidget(m_interval);
+    ib->addSpacing(4);
+    ib->addWidget(new QLabel("playback", m_intervalBox));
+    m_timelapseFps = new QSpinBox(m_intervalBox);
+    m_timelapseFps->setObjectName("timelapseOutputFps");
+    m_timelapseFps->setRange(int(kMinTimelapseOutputFps), int(kMaxTimelapseOutputFps));
+    m_timelapseFps->setSuffix(" fps");
+    m_timelapseFps->setMinimumWidth(74);
+    ib->addWidget(m_timelapseFps);
     bottom->addWidget(m_intervalBox);
 
     m_status = new QLabel("Ready", root);
@@ -310,6 +322,11 @@ void MainWindow::buildInterface()
 
     QSettings settings;
     m_interval->setValue(settings.value("timelapse/interval", 1.0).toDouble());
+    bool fpsOk = false;
+    const double savedFps = settings.value("timelapse/outputFps", kDefaultTimelapseOutputFps).toDouble(&fpsOk);
+    m_timelapseFps->setValue(
+        int(std::lround(sanitizeTimelapseOutputFps(fpsOk ? savedFps : kDefaultTimelapseOutputFps))));
+    updateTimelapseToolTips();
     const int savedMode = std::clamp(settings.value("ui/mode", 0).toInt(), 0, 2);
     m_modeGroup->button(savedMode)->setChecked(true);
 
@@ -329,7 +346,14 @@ void MainWindow::buildInterface()
             onModeChanged();
     });
     connect(m_captureButton, &QPushButton::clicked, this, &MainWindow::onCaptureClicked);
-    connect(m_interval, &QDoubleSpinBox::valueChanged, this, [](double v) { QSettings().setValue("timelapse/interval", v); });
+    connect(m_interval, &QDoubleSpinBox::valueChanged, this, [this](double v) {
+        QSettings().setValue("timelapse/interval", v);
+        updateTimelapseToolTips();
+    });
+    connect(m_timelapseFps, &QSpinBox::valueChanged, this, [this](int fps) {
+        QSettings().setValue("timelapse/outputFps", fps);
+        updateTimelapseToolTips();
+    });
     connect(folder, &QPushButton::clicked, this, &MainWindow::openOutputFolder);
 
     auto *space = new QShortcut(QKeySequence(Qt::Key_Space), this);
@@ -679,7 +703,7 @@ void MainWindow::startRecording(bool timelapse)
     cfg.inputFps = measured > 0 ? measured : (reported > 0 ? reported : 30);
     cfg.quality = cfg.codec == Codec::H264 ? 21 : 88;
     cfg.timelapseIntervalSec = m_interval->value();
-    cfg.timelapseOutputFps = 24;
+    cfg.timelapseOutputFps = m_timelapseFps->value();
 
     // The recorder is a QObject owned by the GUI thread, but the capture thread can hold the last
     // reference; deleteLater() makes the destructor always run on the GUI thread, after any
@@ -798,11 +822,32 @@ void MainWindow::updateRecordingUi()
     for (QAbstractButton *b : m_modeGroup->buttons())
         b->setEnabled(!active);
     m_interval->setEnabled(!active);
+    m_timelapseFps->setEnabled(!active);
     m_devicePicker->setEnabled(!active);
     m_controls->setFormatLocked(active, active ? "Stream format is locked while recording." : QString());
     m_preview->setRecording(active, timelapse ? "TIMELAPSE" : "REC");
     if (active)
         tick();
+}
+
+void MainWindow::updateTimelapseToolTips()
+{
+    const double intervalSec = m_interval->value();
+    const int fps = m_timelapseFps->value();
+    const double speed = intervalSec * double(fps);
+    const QString intervalTip = QStringLiteral(
+        "Time between captured frames. Longer intervals increase timelapse speed "
+        "(currently %1x playback speed at %2 fps).")
+        .arg(speed, 0, 'f', 1)
+        .arg(fps);
+    const QString fpsTip = QStringLiteral(
+        "Playback frame rate of the saved timelapse video (default 24 fps). "
+        "Higher values play back faster with a shorter duration; lower values play back slower "
+        "(currently %1x playback speed).")
+        .arg(speed, 0, 'f', 1);
+    m_interval->setToolTip(intervalTip);
+    m_timelapseFps->setToolTip(fpsTip);
+    m_intervalBox->setToolTip(fpsTip);
 }
 
 void MainWindow::tick()

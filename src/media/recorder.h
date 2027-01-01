@@ -18,6 +18,14 @@
 
 namespace kam {
 
+inline constexpr double kDefaultTimelapseOutputFps = 24.0;
+inline constexpr double kMinTimelapseOutputFps = 1.0;
+inline constexpr double kMaxTimelapseOutputFps = 120.0;
+
+// Clamps a timelapse playback rate to [kMinTimelapseOutputFps, kMaxTimelapseOutputFps],
+// falling back to kDefaultTimelapseOutputFps when non-finite or non-positive.
+double sanitizeTimelapseOutputFps(double fps);
+
 struct RecordingConfig
 {
     enum class Mode { Video, Timelapse };
@@ -30,7 +38,7 @@ struct RecordingConfig
     double inputFps = 30;
     int quality = 23;                 // CRF for H.264, JPEG quality for MJPEG
     double timelapseIntervalSec = 1;  // one frame captured every N seconds
-    double timelapseOutputFps = 24;   // playback rate of the timelapse file
+    double timelapseOutputFps = kDefaultTimelapseOutputFps;   // playback rate of the timelapse file
 };
 
 struct RecorderStats
