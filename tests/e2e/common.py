@@ -142,6 +142,15 @@ class ApplicationE2ETest(unittest.TestCase):
             self.assertIsNotNone(recording_log, "The application did not report a successful recording")
             self.assertGreater(int(recording_log.group(1)), 0, "The recording contains no frames")
 
+    def test_invalid_auto_arguments(self):
+        for spec in ("movie:1", ":2", "video:", "photo:abc", "video:-1", "video:0",
+                     "timelapse:1:2", "video:3s", "video:2147480", "video:999999999999"):
+            with self.subTest(spec=spec):
+                result = self.run_app("--test-camera", "--auto", spec, timeout=10)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Invalid --auto", result.stderr)
+                self.assertNotIn("--auto: started", result.stderr)
+
     def test_photo_capture_flow(self):
         self.assert_auto_flow("photo")
 
