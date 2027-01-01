@@ -153,7 +153,7 @@ Command-line options:
 | `--controls` | Open the camera controls panel at startup |
 | `--screenshot FILE` | Save a screenshot of the main window and visible tool windows, then exit |
 | `--screenshot-delay MS` | Wait time before `--screenshot`; defaults to 2500 ms |
-| `--auto MODE:SECONDS` | Exercise `video`, `photo`, or `timelapse` capture through the real UI and exit |
+| `--auto MODE[:SECONDS]` | Exercise `video`, `photo`, or `timelapse` capture through the real UI and exit. Omit the duration for 3 seconds, or provide a whole number from 1 to 2147479. |
 | `--test-camera` | Use a deterministic generated camera for end-to-end tests |
 | `--help`, `--version` | Display Qt command help or version information |
 

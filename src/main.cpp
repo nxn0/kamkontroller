@@ -9,11 +9,36 @@
 #include <QSocketNotifier>
 #include <QTimer>
 
+#include <charconv>
+#include <cstdio>
+#include <limits>
+#include <string_view>
+
 #ifdef __linux__
 #include <csignal>
 #include <sys/signalfd.h>
 #include <unistd.h>
 #endif
+
+// Leave room for the startup and shutdown delays in the millisecond timer.
+static constexpr int maxSeconds = (std::numeric_limits<int>::max() - 1500 - 2500) / 1000;
+
+static bool parseAutoCapture(std::string_view spec, int &seconds)
+{
+    const auto colon = spec.find(':');
+    const auto mode = spec.substr(0, colon);
+    if (mode != "video" && mode != "photo" && mode != "timelapse")
+        return false;
+    if (colon == std::string_view::npos) {
+        seconds = 3;
+        return true;
+    }
+
+    const auto duration = spec.substr(colon + 1);
+    const auto end = duration.data() + duration.size();
+    const auto result = std::from_chars(duration.data(), end, seconds);
+    return result.ec == std::errc{} && result.ptr == end && seconds > 0 && seconds <= maxSeconds;
+}
 
 int main(int argc, char *argv[])
 {
@@ -47,9 +72,17 @@ int main(int argc, char *argv[])
     QCommandLineOption delay("screenshot-delay", "Milliseconds to wait before --screenshot (default 2500).", "ms", "2500");
     QCommandLineOption autoCapture("auto",
         "Testing: after startup, click the capture button in <mode> (video|photo|timelapse), stop after <seconds>, "
-        "then quit. Combine with --screenshot to grab the window mid-capture.", "mode:seconds");
+        "then quit. Defaults to 3 seconds. Combine with --screenshot to grab the window mid-capture.", "mode[:seconds]");
     parser.addOptions({debug, verbose, controls, testCamera, screenshot, delay, autoCapture});
     parser.process(application);
+
+    const QString captureSpec = parser.value(autoCapture);
+    int seconds = 0;
+    if (parser.isSet(autoCapture) && !parseAutoCapture(captureSpec.toStdString(), seconds)) {
+        std::fprintf(stderr, "Invalid --auto: use video, photo or timelapse, optionally followed by "
+                             ":SECONDS (a whole number from 1 to %d). Example: --auto video:3\n", maxSeconds);
+        return 2;
+    }
 
     const bool debugMode = parser.isSet(debug) || qEnvironmentVariableIsSet("KAM_DEBUG");
     kam::LogBus::install(debugMode || parser.isSet(verbose));
@@ -80,9 +113,7 @@ int main(int argc, char *argv[])
 
     if (parser.isSet(autoCapture)) {
         // Drives the real widgets so the exact user code path is exercised.
-        const QStringList spec = parser.value(autoCapture).split(':');
-        const QString mode = spec.value(0);
-        const int seconds = spec.value(1, "3").toInt();
+        const QString mode = captureSpec.section(':', 0, 0);
         const int modeIndex = mode == "photo" ? 1 : (mode == "timelapse" ? 2 : 0);
         auto button = [&window](const char *name, int index) -> QAbstractButton * {
             const auto list = window.findChildren<QAbstractButton *>(QString::fromLatin1(name));
