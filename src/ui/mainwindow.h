@@ -64,6 +64,7 @@ private:
     QString outputDirectory(const QString &category, QString *error = nullptr) const;
     QString nextOutputPath(const QString &category, const QString &extension, QString *error = nullptr) const;
     kam::Codec videoCodec() const;
+    void openSavedFolder(const QString &path);
     void setStatus(const QString &message, bool isError = false);
     void positionControlsPanel();
     QString statsText() const;
