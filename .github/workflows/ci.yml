@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-test:
+    name: Linux build and tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            cmake ninja-build pkg-config nasm \
+            qt6-base-dev libx264-dev xvfb
+
+      - name: Install libjpeg-turbo 3
+        run: |
+          curl -L https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.1.2/libjpeg-turbo-3.1.2.tar.gz -o /tmp/libjpeg-turbo.tar.gz
+          tar -xf /tmp/libjpeg-turbo.tar.gz -C /tmp
+          cmake -S /tmp/libjpeg-turbo-3.1.2 -B /tmp/libjpeg-turbo-build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/opt/libjpeg-turbo \
+            -DENABLE_SHARED=1 \
+            -DWITH_JPEG8=1
+          cmake --build /tmp/libjpeg-turbo-build --parallel
+          sudo cmake --install /tmp/libjpeg-turbo-build
+
+      - name: Configure
+        env:
+          PKG_CONFIG_PATH: /opt/libjpeg-turbo/lib/pkgconfig:/opt/libjpeg-turbo/lib64/pkgconfig
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_PREFIX_PATH=/opt/libjpeg-turbo
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Run tests
+        run: xvfb-run -a ctest --test-dir build --output-on-failure

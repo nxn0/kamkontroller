@@ -241,5 +241,3 @@ Bug reports, fixes, documentation improvements, and focused features are welcome
 ## License
 
 KamKontroller is licensed under the GNU General Public License version 3 only. See [LICENSE](LICENSE).
-
-Enable **Settings → Open output folder after capture** to open the saved file’s folder after each successful photo, video or timelapse. This preference is off by default and persists between launches.

@@ -2,6 +2,9 @@
 
 #include <QAction>
 #include <algorithm>
+#include <QComboBox>
+#include <QDoubleSpinBox>
+#include <QLabel>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -33,6 +36,24 @@ private slots:
             (*it)->trigger();
             QCOMPARE(QSettings().value("capture/openFolder").toBool(), !expected);
         }
+    }
+
+    void accessibleControls()
+    {
+        MainWindow window;
+        window.show();
+        QStringList names;
+        for (auto *box : window.findChildren<QComboBox *>())
+            names << box->accessibleName();
+        for (auto name : {"Camera", "Pixel format", "Resolution", "Frame rate"})
+            QVERIFY2(names.contains(name), name);
+        auto *interval = window.findChild<QDoubleSpinBox *>();
+        QVERIFY(interval);
+        QVERIFY(!interval->accessibleName().isEmpty());
+        for (auto *label : window.findChildren<QLabel *>())
+            if (label->buddy() == interval)
+                return;
+        QFAIL("Missing timelapse label buddy");
     }
 
 private:
