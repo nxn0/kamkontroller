@@ -23,7 +23,9 @@
 #include <QElapsedTimer>
 #include <QFileDialog>
 #include <QFileInfo>
+#ifdef __linux__
 #include <QGraphicsDropShadowEffect>
+#endif
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenuBar>
@@ -251,12 +253,19 @@ void MainWindow::buildInterface()
     m_preview->setMessage("Looking for cameras…");
     stageLayout->addWidget(m_preview);
     m_controls = new ControlsPanel(m_stage); // not in the layout: positioned manually as an overlay
+#ifdef __linux__
     auto *shadow = new QGraphicsDropShadowEffect(m_controls);
     shadow->setBlurRadius(28);
     shadow->setOffset(0, 4);
     shadow->setColor(QColor(0, 0, 0, 170));
     m_controls->setGraphicsEffect(shadow);
+#else
+    // Avoid software-rendered drop-shadow overhead on Windows/macOS; use a crisp backdrop instead.
+    m_controls->setStyleSheet(QStringLiteral(
+        "#overlayPanel { background: rgba(20, 26, 23, 240); border: 1px solid #4d5f4a; border-radius: 6px; }"));
+#endif
     m_controls->hide();
+
     m_stage->installEventFilter(this);
     layout->addWidget(m_stage, 1);
 
