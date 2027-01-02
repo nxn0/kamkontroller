@@ -189,6 +189,8 @@ By default, captures are written below the user's home directory:
 
 **Settings > Default save location...** replaces these category-specific defaults with one shared folder for every capture mode. The selected folder is persisted in Qt `QSettings`.
 
+**Settings > JPEG photo quality...** sets the quality of saved photos from 1 to 100 (default 95). The value is persisted in Qt `QSettings` and applies to the next photo.
+
 Names follow `kamkontroller_yyyyMMdd_hhmmss`, with `_2`, `_3`, and later numeric suffixes for collisions:
 
 - Video and timelapse: `.mkv`
