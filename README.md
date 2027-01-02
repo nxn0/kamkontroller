@@ -13,7 +13,7 @@ Linux uses native V4L2 capture, while Windows and macOS use Qt Multimedia. The a
 - Supports switching formats and resolutions while the stream is running on Linux.
 - Records Matroska (`.mkv`) video using H.264 or MJPEG.
 - Captures JPEG photos.
-- Captures timelapses at a configurable interval, then plays them back at 24 fps.
+- Captures timelapses at a configurable interval and playback frame rate (default 24 fps).
 - Keeps an in-app debug log with live capture and encoder statistics.
 
 ## Architecture
@@ -198,7 +198,7 @@ Names follow `kamkontroller_yyyyMMdd_hhmmss`, with `_2`, `_3`, and later numeric
 
 **Video** uses the camera timestamp origin and writes the continuous captured stream to Matroska.
 
-**Timelapse** uses the configured interval from 0.1 to 3600 seconds. It samples frames on that interval and writes synthetic timestamps that play back at 24 fps.
+**Timelapse** uses the configured capture interval (0.1 to 3600 seconds) and playback frame rate (1 to 120 fps, default 24 fps). It samples frames on the capture interval and writes synthetic timestamps at the chosen playback rate; higher playback rates play back faster with a shorter final duration, while lower rates play back more slowly. Both settings persist between launches.
 
 **Settings > Video codec** chooses H.264 or MJPEG. H.264 uses libx264 and produces smaller files. MJPEG uses libjpeg-turbo and is generally lower in complexity. H.264 is unavailable and disabled in builds where libx264 was not found.
 

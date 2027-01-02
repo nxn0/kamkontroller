@@ -17,6 +17,7 @@ class QComboBox;
 class QDoubleSpinBox;
 class QLabel;
 class QPushButton;
+class QSpinBox;
 class QTimer;
 
 class MainWindow : public QMainWindow
@@ -57,6 +58,7 @@ private:
     void onRecordingFinished(bool ok, const QString &message);
     void capturePhoto();
     void updateRecordingUi();
+    void updateTimelapseToolTips();
     void tick();
 
     void chooseDefaultLocation();
@@ -90,6 +92,7 @@ private:
     QPushButton *m_captureButton = nullptr;
     QWidget *m_intervalBox = nullptr;
     QDoubleSpinBox *m_interval = nullptr;
+    QSpinBox *m_timelapseFps = nullptr;
     QLabel *m_status = nullptr;
     QTimer *m_tick = nullptr;
     QTimer *m_hotplug = nullptr;

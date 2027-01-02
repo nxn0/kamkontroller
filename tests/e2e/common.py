@@ -103,7 +103,44 @@ class ApplicationE2ETest(unittest.TestCase):
         self.assert_png(screenshot)
         self.assert_png(self.root / "tools-window-debugWindow.png")
 
-    def assert_auto_flow(self, mode, seconds="1"):
+    @staticmethod
+    def read_mkv_default_duration_ns(data):
+        def read_vint(buf, pos, keep_marker):
+            if pos >= len(buf) or buf[pos] == 0:
+                return None, pos
+            first = buf[pos]
+            length = 1
+            mask = 0x80
+            while length <= 8 and (first & mask) == 0:
+                mask >>= 1
+                length += 1
+            if length > 8 or pos + length > len(buf):
+                return None, pos
+            val = first if keep_marker else (first & (mask - 1))
+            for i in range(1, length):
+                val = (val << 8) | buf[pos + i]
+            return val, pos + length
+
+        def walk(start, end):
+            pos = start
+            while pos < end:
+                elem_id, pos = read_vint(data, pos, keep_marker=True)
+                size, pos = read_vint(data, pos, keep_marker=False)
+                if elem_id is None or size is None:
+                    return None
+                payload_end = min(end, pos + size)
+                if elem_id in (0x18538067, 0x1654AE6B, 0xAE):  # Segment, Tracks, TrackEntry
+                    found = walk(pos, payload_end)
+                    if found is not None:
+                        return found
+                elif elem_id == 0x23E383:  # DefaultDuration
+                    return int.from_bytes(data[pos:payload_end], "big")
+                pos = payload_end
+            return None
+
+        return walk(0, len(data))
+
+    def assert_auto_flow(self, mode, seconds="1", expected_timelapse_fps=24):
         screenshot = self.root / f"{mode}-capture.png"
         result = self.run_app(
             "--verbose",
@@ -141,6 +178,10 @@ class ApplicationE2ETest(unittest.TestCase):
             recording_log = re.search(r"Saved kamkontroller_[^\s]+\s+\((\d+) frames,", result.stderr)
             self.assertIsNotNone(recording_log, "The application did not report a successful recording")
             self.assertGreater(int(recording_log.group(1)), 0, "The recording contains no frames")
+            if mode == "timelapse":
+                self.assertIn(f"played back at {expected_timelapse_fps} fps", result.stderr)
+                default_dur_ns = self.read_mkv_default_duration_ns(content)
+                self.assertEqual(default_dur_ns, round(1_000_000_000 / expected_timelapse_fps))
 
     def test_photo_capture_flow(self):
         self.assert_auto_flow("photo")
