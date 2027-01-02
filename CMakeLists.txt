@@ -65,11 +65,7 @@ set(KAM_UI_SOURCES
     src/ui/controlspanel.cpp src/ui/controlspanel.h
     src/ui/debugwindow.cpp src/ui/debugwindow.h
 )
-
-add_executable(kamkontroller
-    src/main.cpp
-    ${KAM_UI_SOURCES}
-)
+add_executable(kamkontroller src/main.cpp ${KAM_UI_SOURCES})
 target_link_libraries(kamkontroller PRIVATE kamcore Qt6::Widgets PkgConfig::TURBOJPEG)
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(kamkontroller PRIVATE Qt6::Multimedia)
@@ -113,4 +109,13 @@ if(BUILD_TESTING)
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
         TIMEOUT 90
     )
+endif()
+
+if(BUILD_TESTING)
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+    add_executable(ui-test tests/ui_test.cpp ${KAM_UI_SOURCES})
+    target_link_libraries(ui-test PRIVATE kamcore Qt6::Widgets Qt6::Test PkgConfig::TURBOJPEG)
+    target_compile_definitions(ui-test PRIVATE KAM_VERSION="${PROJECT_VERSION}")
+    add_test(NAME ui-test COMMAND ui-test)
+    set_tests_properties(ui-test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
