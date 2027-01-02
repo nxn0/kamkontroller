@@ -25,6 +25,7 @@
 #include <QFileInfo>
 #include <QGraphicsDropShadowEffect>
 #include <QHBoxLayout>
+#include <QInputDialog>
 #include <QLabel>
 #include <QMenuBar>
 #include <QPointer>
@@ -41,6 +42,13 @@
 using namespace kam;
 
 namespace {
+
+int photoQuality()
+{
+    bool ok = false;
+    const int quality = QSettings().value("capture/jpegQuality", 95).toInt(&ok);
+    return ok ? std::clamp(quality, 1, 100) : 95;
+}
 
 const char *kStyle = R"(
     QWidget { color: #dce5df; background: #151a18; font-family: "Noto Sans", "DejaVu Sans", sans-serif; font-size: 12px; }
@@ -370,6 +378,7 @@ void MainWindow::buildMenus()
 
     auto *settings = menuBar()->addMenu("&Settings");
     settings->addAction("Default save location…", this, &MainWindow::chooseDefaultLocation);
+    settings->addAction("JPEG photo quality…", this, &MainWindow::choosePhotoQuality);
     auto *codec = settings->addMenu("Video codec");
     auto *group = new QActionGroup(this);
     m_codecH264 = codec->addAction("H.264 (small files)");
@@ -752,12 +761,13 @@ void MainWindow::capturePhoto()
         return;
     }
     m_preview->flash();
+    const int quality = photoQuality();
     // Encode and write off the UI thread; the preview never pauses.
     QPointer<MainWindow> self(this);
-    QThreadPool::globalInstance()->start([self, frame, path] {
+    QThreadPool::globalInstance()->start([self, frame, path, quality] {
         std::vector<uint8_t> jpeg;
         std::string err;
-        bool ok = encodeJpeg(frame->rgb, 95, &jpeg, &err);
+        bool ok = encodeJpeg(frame->rgb, quality, &jpeg, &err);
         if (ok) {
             QSaveFile file(path);
             ok = file.open(QIODevice::WriteOnly)
@@ -947,6 +957,16 @@ void MainWindow::chooseDefaultLocation()
         return;
     settings.setValue("capture/defaultLocation", QDir::cleanPath(selected));
     setStatus("Captures will be saved to " + QDir::cleanPath(selected));
+}
+
+void MainWindow::choosePhotoQuality()
+{
+    bool ok = false;
+    const int quality = QInputDialog::getInt(
+        this, "JPEG photo quality", "Quality (1–100, default 95). Higher values give larger files:",
+        photoQuality(), 1, 100, 1, &ok);
+    if (ok)
+        QSettings().setValue("capture/jpegQuality", quality);
 }
 
 void MainWindow::openOutputFolder()

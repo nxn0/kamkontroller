@@ -60,6 +60,7 @@ private:
     void tick();
 
     void chooseDefaultLocation();
+    void choosePhotoQuality();
     void openOutputFolder();
     QString outputDirectory(const QString &category, QString *error = nullptr) const;
     QString nextOutputPath(const QString &category, const QString &extension, QString *error = nullptr) const;
